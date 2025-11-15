@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>MyTherapy — Pill Reminder (PWA)</title>
+<meta name="theme-color" content="#6b3b2a" />
+<link rel="icon" href="data:;base64,iVBORw0KGgo=">
+
+<style>
+  :root{
+    --bg:#fbf6f4; --card:#ffffff; --accent:#6b3b2a; --accent-soft:#e9d5c8;
+    --muted:#7b6a63; --radius:18px;
+  }
+  html,body{height:100%;margin:0;font-family: "Georgia", "Times New Roman", serif;background:var(--bg);color:#2b2320}
+  .app{max-width:540px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;padding:12px}
+  header{display:flex;align-items:center;gap:12px;padding:6px 8px}
+  .back{width:44px;height:44px;border-radius:50%;background:#5f5d5b;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:bold}
+  .title{font-size:20px;font-weight:700}
+  main{flex:1;padding:8px 6px 90px}
+  /* card */
+  .card{background:var(--card);padding:14px;border-radius:16px;box-shadow:0 6px 20px rgba(0,0,0,0.03);margin-bottom:14px}
+  h2{margin:0 0 8px 0;font-size:20px}
+  .small{color:var(--muted);font-size:14px}
+  label{display:block;margin-top:8px;font-weight:700}
+  input[type="text"], input[type="time"], input[type="date"], input[type="number"], select, textarea{
+    width:100%;padding:12px;border-radius:12px;border:1px solid #eee;background:#fff;margin-top:6px;box-sizing:border-box;font-size:15px
+  }
+  .row{display:flex;gap:12px}
+  .col{flex:1}
+  .btn-primary{width:100%;padding:14px;border-radius:28px;background:var(--accent);color:white;border:none;font-weight:800}
+  .btn-secondary{width:100%;padding:14px;border-radius:28px;background:linear-gradient(90deg,#ff7f7f,#ffb3a7);color:white;border:none;font-weight:700}
+  .two-btns{display:flex;gap:12px;margin-top:12px}
+  .hint{font-size:13px;color:var(--muted);margin-top:10px}
+  .list{margin-top:10px}
+  .list-item{background:#fff;border-radius:14px;padding:12px;margin-bottom:10px;border:1px solid #f2eae6;display:flex;justify-content:space-between;align-items:center}
+  .list-meta{color:#786158;font-size:13px}
+  footer{position:fixed;left:0;right:0;bottom:14px;padding:0 16px;box-sizing:border-box;display:flex;justify-content:center}
+  .installBtn{background:var(--accent);color:white;border:none;padding:12px 18px;border-radius:999px;font-weight:800;box-shadow:0 10px 30px rgba(107,59,42,0.12)}
+  /* alarm popup */
+  #alarmPopup{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,0.45);display:none;align-items:center;justify-content:center;z-index:9999}
+  .alarmBox{background:#fff;padding:20px;border-radius:18px;width:92%;max-width:420px;text-align:center}
+  .alarmTitle{font-size:20px;font-weight:800;color:#38221a}
+  .alarmText{color:#6b584f;margin-top:8px}
+  .alarmActions{display:flex;gap:10px;justify-content:center;margin-top:14px}
+  .snoozeBtns{display:flex;gap:8px;justify-content:center;margin-top:8px}
+  /* responsive tweaks */
+  @media(min-width:900px){ .app{max-width:900px;padding:20px} .card{display:flex;gap:12px} .card .col{flex:1} }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <div class="back" onclick="history.back()">✕</div>
+    <div style="flex:1">
+      <div class="title">Add Reminder</div>
+      <div class="small">Fill details — notifications & vibration will fire when time matches (while app is active or foreground).</div>
+    </div>
+    <div style="width:72px;text-align:right">
+      <button id="installBtn" class="installBtn" style="display:none">Install</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Users / top area -->
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div style="font-weight:800">Users</div>
+        <div style="color:var(--accent);font-weight:700;cursor:pointer" onclick="addUser()">+ Add</div>
+      </div>
+      <div style="margin-top:10px">
+        <button class="btn-secondary" onclick="selectUser('Me')">Me</button>
+        <div style="height:8px"></div>
+        <button class="btn-secondary" onclick="selectUser('muruli')">muruli</button>
+      </div>
+      <div class="hint" style="margin-top:10px">Active user <br><b id="activeUser">muruli</b></div>
+    </div>
+<!-- Add Reminder Form (advanced layout like screenshot) -->
+    <div class="card" style="padding-bottom:18px">
+      <h2>Add Reminder</h2>
+      <div class="small">Fill details — notifications & vibration will fire when time matches (while app is active or foreground).</div>
+
+      <label>Person name</label>
+      <input id="personName" type="text" placeholder="e.g. Sita">
+
+      <label>Medicine name</label>
+      <input id="medicineName" type="text" placeholder="Paracetamol">
+
+      <div class="row" style="margin-top:6px">
+        <div class="col">
+          <label>Dosage</label>
+          <input id="dosage" type="text" placeholder="500 mg">
+        </div>
+        <div style="width:160px">
+          <label>Type</label>
+          <select id="type">
+            <option>Tablet</option><option>Capsule</option><option>Syrup</option><option>Injection</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col">
+          <label>Before / After food</label>
+          <select id="food">
+            <option>Before</option><option>After</option>
+          </select>
+        </div>
+        <div style="width:160px">
+          <label>Time</label>
+          <input id="timeInput" type="time">
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col">
+          <label>Start date</label>
+          <input id="startDate" type="date">
+        </div>
+        <div style="width:160px">
+          <label>End date</label>
+          <input id="endDate" type="date">
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col">
+          <label>Quantity</label>
+          <input id="quantity" type="number" placeholder="e.g., 30">
+        </div>
+        <div style="width:160px">
+          <label>Refill threshold</label>
+          <input id="refill" type="number" placeholder="e.g., 5">
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col">
+          <label>Alarm sound (upload mp3)</label>
+          <input id="soundFile" type="file" accept="audio/*">
+        </div>
+        <div style="width:160px">
+          <label>Vibrate</label>
+          <select id="vibrate">
+            <option value="on">Yes</option><option value="off">No</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="two-btns" style="margin-top:12px">
+        <button class="btn-primary" onclick="addReminderFromForm()">Add Reminder</button>
+        <button class="btn-secondary" onclick="clearAllReminders()">Clear All</button>
+      </div>
+
+      <div class="hint">Long press a user to remove them. Tap Add then select user before adding reminders.</div>
+    </div>
+<!-- Reminder list -->
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div style="font-weight:800">Your reminders</div>
+        <div class="small">Tap actions</div>
+      </div>
+
+      <div id="remindersContainer" class="list">
+        <div class="small">No reminders</div>
+      </div>
+    </div>
+
+    <div style="height:30px"></div>
+  </main>
+</div>
+
+<!-- Alarm popup (Stop + Snooze) -->
+<div id="alarmPopup">
+  <div class="alarmBox">
+    <div class="alarmTitle" id="alarmTitle">Take medicine</div>
+    <div class="alarmText" id="alarmText">Take Dolo (500mg)</div>
+
+    <div class="alarmActions">
+      <button class="btn-primary" id="stopAlarmBtn">Stop Alarm</button>
+      <button class="btn-ghost" id="snooze5">Snooze 5m</button>
+      <button class="btn-ghost" id="snooze10">Snooze 10m</button>
+      <button class="btn-ghost" id="snooze15">Snooze 15m</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* Data model:
+   reminder = {
+     id, user, person, medicine, dose, type, food, time (HH:MM), start (YYYY-MM-DD), end, quantity, refill,
+     soundDataUrl (string|null), vibrate ('on'|'off'), active:true
+   }
+*/
+const STORAGE_KEY = 'mytherapy_reminders_v2';
+let reminders = [];
+let activeUser = 'muruli';
+let checkTimer = null;
+let alarmAudio = null;
+let currentAlarmId = null;
+let lastTriggered = {}; // {reminderId: minuteKey}
+const CHECK_INTERVAL_MS = 15000; // 15s
+
+// ---------- small helpers ----------
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+function nowMinuteKey(){ const d=new Date(); return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+function hhmmNow(){ const d=new Date(); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+function saveReminders(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(reminders)); }
+function loadReminders(){ try{ reminders = JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }catch(e){ reminders = []; } }
+
+// ---------- render list ----------
+function renderReminders(){
+  const container = document.getElementById('remindersContainer');
+  if(!reminders || reminders.length===0){ container.innerHTML = '<div class="small">No reminders</div>'; return; }
+  container.innerHTML = '';
+  reminders.forEach(r=>{
+    const div = document.createElement('div'); div.className='list-item';
+    const left = document.createElement('div');
+    left.innerHTML = `<div style="font-weight:800">${escapeHtml(r.medicine || r.person || 'Medicine')}</div>
+                      <div class="list-meta">${escapeHtml(r.dose||'')} · ${escapeHtml(r.time)} · ${r.vibrate==='on'?'Vibrate':''}</div>`;
+    const right = document.createElement('div');
+    right.style.display='flex'; right.style.gap='8px';
+    const play = document.createElement('button'); play.className='btn-ghost'; play.textContent='Play';
+    play.onclick = ()=>{ if(r.soundDataUrl){ playTemp(r.soundDataUrl); } else alert('No sound set'); };
+    const del = document.createElement('button'); del.className='btn-ghost'; del.textContent='Delete';
+    del.onclick = ()=>{ if(confirm('Delete this reminder?')){ reminders = reminders.filter(x=>x.id!==r.id); saveReminders(); renderReminders(); } };
+    right.appendChild(play); right.appendChild(del);
+    div.appendChild(left); div.appendChild(right);
+    // long press to remove user—skip for now
+    container.appendChild(div);
+  });
+}
+function escapeHtml(s){ if(!s) return ''; return String(s).replace(/[&<>"']/g, m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+// ---------- play temp audio ----------
+function playTemp(dataUrl){
+  try{
+    const a = new Audio(dataUrl); a.play().catch(()=>alert('Tap the screen to allow audio.'));
+    setTimeout(()=>{ try{ a.pause(); }catch(e){} }, 4000);
+  }catch(e){ console.warn(e); }
+}
+
+// ---------- add reminder from form (advanced) ----------
+async function addReminderFromForm(){
+  const person = document.getElementById('personName').value.trim();
+  const medicine = document.getElementById('medicineName').value.trim();
+  const dose = document.getElementById('dosage').value.trim();
+  const type = document.getElementById('type').value;
+  const food = document.getElementById('food').value;
+  const time = document.getElementById('timeInput').value;
+  const start = document.getElementById('startDate').value;
+  const end = document.getElementById('endDate').value;
+  const quantity = document.getElementById('quantity').value;
+  const refill = document.getElementById('refill').value;
+  const vibrate = document.getElementById('vibrate').value;
+  const file = document.getElementById('soundFile').files[0];
+  if(!medicine || !time) return alert('Please enter medicine name and time.');
+  let dataUrl = null;
+  if(file){ dataUrl = await fileToDataURL(file); }
+  const r = { id: uid(), user: activeUser, person, medicine, dose, type, food, time, start, end, quantity, refill, soundDataUrl: dataUrl, vibrate, active:true };
+  reminders.push(r); saveReminders(); renderReminders(); alert('Reminder added');
+}
+
+// ---------- helper to convert file to dataURL ----------
+function fileToDataURL(file){ return new Promise((res,reject)=>{ if(!file) return res(null); const fr = new FileReader(); fr.onload = ()=>res(fr.result); fr.onerror = reject; fr.readAsDataURL(file); }); }
+<script>
+// ---------- check loop & fire ----------
+async function checkLoop(){
+  try{
+    const now = new Date();
+    const hhmm = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
+    for(const r of reminders){
+      if(!r.active) continue;
+      // date range checks if provided
+      if(r.start){ const sd = new Date(r.start); sd.setHours(0,0,0,0); if(now < sd) continue; }
+      if(r.end){ const ed = new Date(r.end); ed.setHours(23,59,59,999); if(now > ed) continue; }
+      // match time
+      if(r.time === hhmm){
+        const key = nowMinuteKey();
+        if(lastTriggered[r.id] === key) continue;
+        lastTriggered[r.id] = key;
+        await fireReminder(r);
+      }
+    }
+  }catch(e){ console.error(e); }
+}
+
+function startChecking(){
+  if(checkTimer) return;
+  checkLoop();
+  checkTimer = setInterval(checkLoop, CHECK_INTERVAL_MS);
+}
+
+// ---------- fire reminder (show popup, play sound, vibrate) ----------
+async function fireReminder(r){
+  currentAlarmId = r.id;
+  document.getElementById('alarmTitle').textContent = `Take ${r.medicine || r.person}`;
+  document.getElementById('alarmText').textContent = `${r.medicine || ''} ${r.dose ? '• ' + r.dose : ''}`;
+  // play sound if exists
+  if(r.soundDataUrl){
+    try{
+      if(alarmAudio){ alarmAudio.pause(); alarmAudio=null; }
+      alarmAudio = new Audio(r.soundDataUrl);
+      alarmAudio.loop = true;
+      await alarmAudio.play().catch(()=> { console.warn('autoplay blocked'); });
+    }catch(e){ console.warn(e); }
+  } else {
+    // fallback beep using oscillator
+    try{ startBeep(); }catch(e){ console.warn(e); }
+  }
+  // vibrate
+  if(r.vibrate === 'on' && navigator.vibrate) navigator.vibrate([500,300,500,300,500]);
+  // show popup
+  document.getElementById('alarmPopup').style.display = 'flex';
+  // show notification via SW
+  try{
+    if(Notification.permission === 'granted'){
+      const reg = await navigator.serviceWorker.getRegistration();
+      if(reg) reg.showNotification('Pill reminder', { body: `Time to take ${r.medicine || r.person}`, tag:'pill-'+r.id, renotify:true });
+      else new Notification('Pill reminder', { body: `Time to take ${r.medicine || r.person}`});
+    }
+  }catch(e){ console.warn(e); }
+}
+
+// ---------- beep fallback (oscillator) ----------
+let beepCtx=null, beepOsc=null, beepGain=null;
+function startBeep(){
+  try{
+    beepCtx = new (window.AudioContext || window.webkitAudioContext)();
+    beepOsc = beepCtx.createOscillator(); beepGain = beepCtx.createGain();
+    beepOsc.type = 'sine'; beepOsc.frequency.value = 880;
+    beepGain.gain.value = 0.06;
+    beepOsc.connect(beepGain); beepGain.connect(beepCtx.destination);
+    beepOsc.start();
+  }catch(e){ console.warn(e); }
+}
+function stopBeep(){
+  try{
+    if(beepOsc) { beepOsc.stop(); beepOsc.disconnect(); beepOsc=null; }
+    if(beepGain) { beepGain.disconnect(); beepGain=null; }
+    if(beepCtx){ beepCtx.close(); beepCtx=null; }
+  }catch(e){}
+}
+
+// ---------- stop alarm (immediate) ----------
+async function stopAlarmNow(){
+  // stop audio
+  try{ if(alarmAudio){ alarmAudio.pause(); alarmAudio.currentTime=0; alarmAudio=null; } }catch(e){}
+  // stop beep
+  stopBeep();
+  // stop vibration
+  if(navigator.vibrate) navigator.vibrate(0);
+  // hide popup
+  document.getElementById('alarmPopup').style.display = 'none';
+  currentAlarmId = null;
+}
+document.getElementById('stopAlarmBtn').addEventListener('click', stopAlarmNow);
+
+// ---------- snooze functions ----------
+function snoozeMinutes(min){
+  if(!currentAlarmId) return;
+  // stop current
+  stopAlarmNow();
+  // schedule a timeout to re-fire exactly after minutes
+  setTimeout(()=> {
+    const r = reminders.find(x=>x.id===currentAlarmId);
+    if(r) fireReminder(r);
+  }, min * 60 * 1000 + 300);
+}
+document.getElementById('snooze5').addEventListener('click', ()=> snoozeMinutes(5));
+document.getElementById('snooze10').addEventListener('click', ()=> snoozeMinutes(10));
+document.getElementById('snooze15').addEventListener('click', ()=> snoozeMinutes(15));
+
+// ---------- add user & select user (simple) ----------
+function addUser(){ const name = prompt('New user name'); if(name){ alert('User '+name+' added (not persisted as separate users UI for this demo)'); } }
+function selectUser(name){ activeUser = name; document.getElementById('activeUser').textContent = activeUser; }
+
+// ---------- clear all reminders ----------
+function clearAllReminders(){ if(!confirm('Clear all reminders?')) return; reminders=[]; saveReminders(); renderReminders(); }
+
+// ---------- simple page functions ----------
+document.getElementById('installBtn').addEventListener('click', async ()=>{
+  if(window.deferredPrompt){ window.deferredPrompt.prompt(); const choice = await window.deferredPrompt.userChoice; window.deferredPrompt = null; document.getElementById('installBtn').style.display='none'; }
+});
+
+// ---------- SW register + notification permission + install prompt capture ----------
+async function setupPWA(){
+  if('serviceWorker' in navigator){
+    const swCode = `
+      self.addEventListener('install', e => self.skipWaiting());
+      self.addEventListener('activate', e => self.clients.claim());
+      self.addEventListener('notificationclick', e => {
+        e.notification.close();
+        e.waitUntil(clients.matchAll({type:'window'}).then(clientsArr=>{
+          for(const c of clientsArr) if('focus' in c) return c.focus();
+          if(clients.openWindow) return clients.openWindow('/');
+        }));
+      });
+    `;
+    const blob = new Blob([swCode], { type: 'text/javascript' });
+    const url = URL.createObjectURL(blob);
+    try{ await navigator.serviceWorker.register(url); console.log('SW registered'); }catch(e){ console.warn('SW register failed', e); }
+  }
+  // notifications
+  if('Notification' in window && Notification.permission !== 'granted'){
+    try{ await Notification.requestPermission(); }catch(e){}
+  }
+  // beforeinstallprompt
+  window.addEventListener('beforeinstallprompt', (e)=>{ e.preventDefault(); window.deferredPrompt = e; document.getElementById('installBtn').style.display='inline-block'; });
+}
+
+// ---------- init ----------
+(async function init(){
+  loadReminders();
+  renderReminders();
+  await setupPWA();
+  startChecking();
+})();
+</script>
+</body>
+</html>
